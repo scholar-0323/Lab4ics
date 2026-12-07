@@ -58,8 +58,48 @@ static void usage(const char *prog)
  */
 static void access_cache(uint64_t addr)
 {
-    (void)addr;
-    (void)tick;
+    uint64_t set_mask = s == 0 ? 1 : ((uint64_t)1 << s) - 1;
+    uint64_t set = s == 0 ? 0 : (addr >> b) & set_mask;
+    uint64_t tag = s + b == 64 ? 0 : addr >> (s + b);
+    line_t *lines = cache + (size_t)set * E;
+    line_t *victim = NULL;
+    uint64_t stamp = ++tick;
+    int evicted = 0;
+    int i;
+
+    for (i = 0; i < E; i++) {
+        if (lines[i].valid && lines[i].tag == tag) {
+            hits++;
+            lines[i].last_used = stamp;
+            if (verbose)
+                printf(" hit");
+            return;
+        }
+    }
+
+    misses++;
+    for (i = 0; i < E; i++) {
+        if (!lines[i].valid) {
+            victim = &lines[i];
+            break;
+        }
+    }
+
+    if (victim == NULL) {
+        evictions++;
+        evicted = 1;
+        victim = &lines[0];
+        for (i = 1; i < E; i++) {
+            if (lines[i].last_used < victim->last_used)
+                victim = &lines[i];
+        }
+    }
+
+    victim->valid = 1;
+    victim->tag = tag;
+    victim->last_used = stamp;
+    if (verbose)
+        printf(evicted ? " miss eviction" : " miss");
 }
 
 /* replay - run every data access in the trace through the cache */
@@ -76,7 +116,7 @@ static void replay(FILE *fp)
         if (op != 'L' && op != 'S' && op != 'M')
             continue;
         if (verbose)
-            printf("%c %llx,%d", op, addr, size);
+            printf(" %c %llx,%d", op, addr, size);
         access_cache((uint64_t)addr);
         if (op == 'M')
             access_cache((uint64_t)addr);
