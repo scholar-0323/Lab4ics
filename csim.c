@@ -116,7 +116,7 @@ static void replay(FILE *fp)
         if (op != 'L' && op != 'S' && op != 'M')
             continue;
         if (verbose)
-            printf(" %c %llx,%d", op, addr, size);
+            printf("%c %llx,%d", op, addr, size);
         access_cache((uint64_t)addr);
         if (op == 'M')
             access_cache((uint64_t)addr);
